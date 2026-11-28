@@ -137,17 +137,19 @@ def fig_variants(doc: str = "en_form_0000") -> None:
     montage(panels, 170, "data_variants_zoom.jpg", title_size=18)
 
 
-def fig_doc_types() -> None:
-    by_id, sdir = samples("synth_en", "clean")
+def fig_doc_types(dataset: str = "synth_en", name: str = "data_doc_types.jpg",
+                  titles=("form", "letter", "invoice", "medical", "chat screenshot")) -> None:
+    by_id, sdir = samples(dataset, "clean")
     panels = []
-    for kind, title in (("form", "form"), ("letter", "letter"), ("invoice", "invoice"), ("medical", "medical"), ("chat", "chat screenshot")):
+    for kind, title in zip(("form", "letter", "invoice", "medical", "chat"), titles):
         s = next(v for v in by_id.values() if v["kind"] == kind)
         panels.append((title, Image.open(sdir / s["image"]).convert("RGB")))
-    montage(panels, 560, "data_doc_types.jpg")
+    montage(panels, 560, name)
 
 
-def fig_gold(doc: str = "en_form_0000") -> None:
-    by_id, sdir = samples("synth_en", "clean")
+def fig_gold(doc: str = "en_form_0000", dataset: str = "synth_en", name: str = "data_ground_truth.jpg",
+             title: str = "Ground truth: one typed box per PII mention") -> None:
+    by_id, sdir = samples(dataset, "clean")
     s = by_id[doc]
     page = Image.open(sdir / s["image"]).convert("RGB")
     d = ImageDraw.Draw(page, "RGBA")
@@ -155,16 +157,27 @@ def fig_gold(doc: str = "en_form_0000") -> None:
         c = TYPE_COLOURS[e["type"]]
         for g in e["boxes"]:
             d.rectangle([g[0] - 3, g[1] - 3, g[2] + 3, g[3] + 3], fill=c + (50,), outline=c + (255,), width=3)
-    bottom = pii_region("synth_en", "clean", doc)[3] + 10
-    crop = page.crop((0, 0, 900, bottom + 60))
+    bottom = pii_region(dataset, "clean", doc)[3] + 10
+    types = list(dict.fromkeys(e["type"] for e in s["entities"]))  # legend, in order of appearance
+    f = font(18, bold=True)
+    probe = ImageDraw.Draw(page)
+    rows, x = [[]], 100
+    for t in types:
+        w = 40 + int(probe.textlength(t, font=f))
+        if x + w > 880 and rows[-1]:
+            rows.append([])
+            x = 100
+        rows[-1].append((x, t))
+        x += w + 14
+    crop = page.crop((0, 0, 900, bottom + 14 + 34 * len(rows)))
     d = ImageDraw.Draw(crop)
     d.rectangle([0, bottom, crop.width, crop.height], fill=(255, 255, 255))
-    x = 100
-    for t in dict.fromkeys(e["type"] for e in s["entities"]):  # legend, in order of appearance
-        d.rectangle([x, bottom + 18, x + 22, bottom + 40], fill=TYPE_COLOURS[t])
-        d.text((x + 30, bottom + 16), t, fill=(20, 20, 20), font=font(20, bold=True))
-        x += 44 + int(d.textlength(t, font=font(20, bold=True)))
-    montage([("Ground truth: one typed box per PII mention", crop)], crop.height * 1000 // crop.width, "data_ground_truth.jpg", title_size=18)
+    for i, row in enumerate(rows):
+        for x, t in row:
+            y = bottom + 10 + 34 * i
+            d.rectangle([x, y + 2, x + 20, y + 22], fill=TYPE_COLOURS[t])
+            d.text((x + 28, y), t, fill=(20, 20, 20), font=f)
+    montage([(title, crop)], crop.height * 1000 // crop.width, name, title_size=18)
 
 
 def fig_external() -> None:
@@ -217,17 +230,27 @@ def fig_bad_scan() -> None:
     print("  bad_scan:", doc)
 
 
-def fig_baselines() -> None:
+def fig_baselines(dataset: str = "synth_en", name: str = "redaction_baselines.jpg", titles=None) -> None:
     arms = [("presidio", "none", "native"), ("ocr_gliner", "none", "ocr"), ("vlm", "gemini-pro", "ocr")]
-    forms = [d for d in samples("synth_en", "clean")[0] if "form" in d]
-    doc = pick("synth_en", "clean", arms, [lambda c: c >= 3, lambda c: 1 <= c <= 2, lambda c: c == 0], forms)
-    crop = pii_region("synth_en", "clean", doc)
-    titles = ["Presidio (Tesseract + spaCy)\nhides field labels too; address, phone and plate stay",
-              "OCR + GLiNER-PII + regex\nclose, but one miss is enough",
-              "Gemini 4 Hydrogen + OCR boxes\nevery mention covered"]
-    montage([(t, audit("synth_en", "clean", doc, boxes_of("synth_en", "clean", *arm, doc)).crop(crop)) for t, arm in zip(titles, arms)],
-            fit(crop, 3), "redaction_baselines.jpg", title_size=17)
+    forms = [d for d in samples(dataset, "clean")[0] if "form" in d]
+    doc = pick(dataset, "clean", arms, [lambda c: c >= 3, lambda c: 1 <= c <= 2, lambda c: c == 0], forms)
+    crop = pii_region(dataset, "clean", doc)
+    titles = titles or ["Presidio (Tesseract + spaCy)\nhides field labels too; address, phone and plate stay",
+                        "OCR + GLiNER-PII + regex\nclose, but one miss is enough",
+                        "Gemini 4 Hydrogen + OCR boxes\nevery mention covered"]
+    montage([(t, audit(dataset, "clean", doc, boxes_of(dataset, "clean", *arm, doc)).crop(crop)) for t, arm in zip(titles, arms)],
+            fit(crop, 3), name, title_size=17)
     print("  baselines:", doc)
+
+
+def fig_portuguese() -> None:
+    """The same three kinds of figure for the Portuguese check."""
+    fig_doc_types("synth_pt", "data_portuguese.jpg", ("ficha cadastral", "carta", "recibo", "receituário", "conversa"))
+    fig_gold("pt_form_0000", "synth_pt", "data_portuguese_ground_truth.jpg", "Referência: uma caixa tipada por menção (CPF e RG são GOV_ID)")
+    fig_baselines("synth_pt", "redaction_portuguese.jpg",
+                  ["Presidio (Tesseract + spaCy)\nsem reconhecedor de CPF ou RG",
+                   "OCR + GLiNER-PII + regex\nquase tudo; uma menção escapa",
+                   "Gemini 4 Hydrogen + caixas do OCR\ntodas as menções cobertas"])
 
 
 def fig_occurrences() -> None:
@@ -255,6 +278,6 @@ def fig_before_after(doc: str = "en_letter_0001") -> None:
 
 
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["variants", "doc_types", "gold", "external", "before_after", "who_draws", "bad_scan", "baselines", "occurrences"]
+    which = sys.argv[1:] or ["variants", "doc_types", "gold", "external", "before_after", "who_draws", "bad_scan", "baselines", "occurrences", "portuguese"]
     for name in which:
         globals()[f"fig_{name}"]()

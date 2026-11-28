@@ -48,7 +48,7 @@ O estudo principal usa 100 documentos em inglês (982 menções de PII, cerca de
 
 ![Os cinco tipos de documento](docs/figures/data_doc_types.jpg)
 
-*Os cinco tipos de documento (versão em inglês, variante limpa).*
+*Os cinco tipos de documento (versão em inglês, variante limpa). Os equivalentes em português estão na seção [3.6](#36-verificação-em-português).*
 
 A referência de cada documento é uma lista de menções, cada uma com tipo, texto e caixa:
 
@@ -310,6 +310,12 @@ Só um modelo local foi medido, e é o mais fraco dos abertos. Os melhores abert
 
 O mesmo desenho, com 100 documentos em pt-BR (ficha, carta, recibo, receituário, conversa; CPF, RG, CEP, placa).
 
+![Os cinco tipos de documento em português](docs/figures/data_portuguese.jpg)
+
+![Referência em um documento em português](docs/figures/data_portuguese_ground_truth.jpg)
+
+*CNPJ, SAC 0800, protocolo e data de emissão são os negativos difíceis: não são dados de pessoa natural.*
+
 | Modelo | F1 imagem limpa, en | F1 imagem limpa, pt | F1 scan ruim, en | F1 scan ruim, pt | Limpa, VLM + OCR: en | Limpa, VLM + OCR: pt |
 |---|---|---|---|---|---|---|
 | Gemini 4 Hydrogen | 0,994 | 1,000 | 0,983 | 0,988 | 92% | 96% |
@@ -320,6 +326,10 @@ O mesmo desenho, com 100 documentos em pt-BR (ficha, carta, recibo, receituário
 | GPT-5.6 Terra | 0,981 | 0,986 | 0,586 | 0,531 | 71% | 78% |
 | Gemma 4 31B (aberto) | 0,985 | 0,971 | 0,944 | 0,915 | 55% | 51% |
 | Qwen 3.8 27B (aberto) | 0,982 | 0,987 | 0,867 | 0,857 | 64% | 76% |
+
+![Presidio, GLiNER e um VLM no mesmo documento em português](docs/figures/redaction_portuguese.jpg)
+
+*A mesma ficha nos três sistemas (tarja preta = o que seria escondido; verde = menção coberta; vermelho = menção legível). O Presidio deixa CPF, RG, endereço, CEP, telefone e conta; o GLiNER + regex deixa passar o bairro e a cidade e cobre o número do banco, que não é PII; o Gemini com caixas do OCR cobre todas as menções.*
 
 - **O quadro não muda em português.** F1 em imagem limpa a até 0,014 do inglês, ora para um lado, ora para o outro; a mesma separação no scan ruim; CPF e RG detectados tão bem quanto SSN. Em português os modelos de fronteira rodaram em 20 a 50 documentos.
 - **Em documentos de identidade brasileiros reais (BID)**, com texto girado 90° e fundo de segurança, o melhor resultado é 72% dos cartões totalmente redigidos (Gemini Flash + caixas do OCR; 70% com as caixas do próprio Gemini 4 Hydrogen). O melhor arranjo de cada modelo aberto fica entre 32% e 60%, GLiNER + regex em 21% e Presidio em 0%, com recall de 0,06: ele não tem reconhecedor de CPF ou RG e o Tesseract não lê o texto girado. Nesse conjunto só as medidas de recall valem (seção 2.5), e os modelos da OpenAI não foram testados.
