@@ -30,8 +30,9 @@ extra = { reasoning = { effort = "low" } }
 
 # OpenAI models go through the direct API so they draw on the free daily quota
 # (shared per group: "1M group" and "10M group"; cap each run with --token-budget).
-# `price` is the list price per 1M tokens (in, out) and is used only to report a
-# list-price-equivalent cost; nothing is billed while the run stays inside the quota.
+# `price` is the list price per 1M tokens (in, out; read from the OpenRouter listing of the
+# same models on 2026-11-28) and is used only to report a list-price cost: nothing is billed
+# while the run stays inside the quota. The scorer applies it to runs recorded without a cost.
 [models.gpt]                  # 1M-token group
 provider = "openai"
 id = "gpt-6.1-sol"
@@ -51,10 +52,12 @@ extra = { reasoning = { effort = "low" } }
 [models.gpt-luna]             # 10M-token group
 provider = "openai"
 id = "gpt-5.6-luna"
+price = [0.2, 1.2]
 
 [models.gpt-terra]            # 10M-token group
 provider = "openai"
 id = "gpt-5.6-terra"
+price = [2.0, 12.0]
 
 [models.claude-haiku]
 provider = "openrouter"

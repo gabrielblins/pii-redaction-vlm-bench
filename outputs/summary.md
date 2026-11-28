@@ -124,11 +124,11 @@
 |---|---|---|
 | Gemini 4 Hydrogen | 7.69 | 5.8 |
 | Claude Sonnet 5.5 | 8.77 | 2.5 |
-| GPT-6.1 Sol | 6.97 | 3.8 |
+| GPT-6.1 Sol | 6.97 (preço de tabela; rodou na cota gratuita) | 3.8 |
 | Gemini 3.8 Flash | 2.10 | 5.4 |
 | Claude Haiku 5.5 | 0.44 | 1.9 |
-| GPT-5.6 Terra | cota gratuita | 2.5 |
-| GPT-5.6 Luna | cota gratuita | 4.0 |
+| GPT-5.6 Terra | 7.64 (preço de tabela; rodou na cota gratuita) | 2.5 |
+| GPT-5.6 Luna | 0.97 (preço de tabela; rodou na cota gratuita) | 4.0 |
 | Qwen 3.8 27B | 1.63 | 3.9 |
 | Gemma 4 31B | 0.15 | 3.2 |
 | Gemma 4 26B-A4B | 0.10 | 2.1 |

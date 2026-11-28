@@ -34,13 +34,42 @@ O núcleo do benchmark é um conjunto sintético em que **cada documento existe 
 | `scan_hard` | digitalização ruim: 60% da resolução, inclinação 3–6°, ruído forte, manchas, JPEG q28 | JPG + PDF |
 | `photo` | foto de celular: perspectiva, fundo, tom amarelado, sombra | JPG |
 
+![O mesmo documento nas quatro variantes de imagem](docs/figures/data_variants.jpg)
+
+*O mesmo documento nas quatro variantes de imagem. Abaixo, as mesmas linhas em tamanho real: o scan ruim ainda é legível para uma pessoa, com esforço.*
+
+![As mesmas linhas em cada variante, em tamanho real](docs/figures/data_variants_zoom.jpg)
+
 Como o conteúdo é idêntico, qualquer diferença de acerto entre variantes é causada pela modalidade, não pelo documento. As caixas de cada PII são conhecidas por construção (o renderizador registra a caixa de cada palavra e as transformações geométricas são aplicadas também às caixas).
 
 São cinco tipos de documento, em português (pt-BR) e inglês (en-US): ficha cadastral, carta/notificação, recibo/nota de serviço, receituário médico e captura de tela de conversa. Cada um contém **negativos difíceis** — CNPJ, telefone 0800, número de protocolo, data de emissão, valores — que parecem PII mas não são dados de pessoa natural, para medir excesso de redação.
 
 O estudo principal usa 100 documentos em inglês (982 menções de PII, cerca de 10 por documento) e, para a verificação em português, outros 100 (986 menções).
 
-Código: [piibench/synth/templates.py](piibench/synth/templates.py), [piibench/synth/generate.py](piibench/synth/generate.py).
+![Os cinco tipos de documento](docs/figures/data_doc_types.jpg)
+
+*Os cinco tipos de documento (versão em inglês, variante limpa).*
+
+A referência de cada documento é uma lista de menções, cada uma com tipo, texto e caixa:
+
+![Referência: uma caixa tipada por menção de PII](docs/figures/data_ground_truth.jpg)
+
+*Nome da empresa, EIN, linha 1-800, número de referência e data de emissão ficam de fora de propósito: são os negativos difíceis.*
+
+O que se pede ao modelo é a mesma lista. Para o documento acima, uma resposta correta do pipeline `vlm` começa assim (o pipeline `vlm_box` acrescenta `"box": [x1, y1, x2, y2]` a cada item):
+
+```json
+{"entities": [
+  {"type": "PERSON",     "text": "Mario Hernandez"},
+  {"type": "BIRTH_DATE", "text": "01/27/1977"},
+  {"type": "GOV_ID",     "text": "824-62-8194"},
+  {"type": "GOV_ID",     "text": "T219-9351-8190"},
+  {"type": "PERSON",     "text": "Debra Jones"},
+  {"type": "ADDRESS",    "text": "6281 Castro Springs"}
+]}
+```
+
+Código: [piibench/synth/templates.py](piibench/synth/templates.py), [piibench/synth/generate.py](piibench/synth/generate.py). As figuras deste README são geradas por [scripts/make_figures.py](scripts/make_figures.py).
 
 Conjuntos externos (documentos reais) entram para validade externa — ver seção 2.5.
 
@@ -111,6 +140,10 @@ Três conjuntos externos testam se as conclusões do conjunto sintético valem f
 | **hyperbots** `synthetic-pii-redaction` (inglês) | 100 páginas empresariais sintéticas (KYC, ficha de paciente, holerite, extrato…), parte com fonte manuscrita; 66 delas repetem um valor (por exemplo, o nome na assinatura) | todas as 100, com texto verdadeiro e caixas | taxonomia própria, mais estreita que a nossa (um "Member ID" não é PII para eles), o que rebaixa a precisão |
 | **WebPII** (inglês) | capturas de tela de páginas de compra com dados pessoais sintéticos | 100 páginas "completas" do primeiro shard de teste | a noção de PII deles é mais larga (país, estado, código promocional, endereços de lojas): só as chaves que cabem na nossa taxonomia viram referência. Valores digitados em campos de formulário vêm com a caixa do campo inteiro: contam para detecção, não para redação |
 
+![Exemplos dos conjuntos externos em inglês](docs/figures/data_external.jpg)
+
+*Uma página do hyperbots (Hyperbots Inc., CC BY 4.0) e uma captura do WebPII (Apache-2.0). Imagens do BID não são reproduzidas aqui porque o conjunto não declara licença.*
+
 Nenhum deles tem caixas por palavra, então não há grounding `oracle` nem medida de excesso de redação. As caixas de referência do hyperbots e do WebPII incluem margem em volta do texto (uma caixa justa e correta cobria só ~65% delas); os loaders as encolhem até a tinta. No BID, desenhado à mão por linha, a menção conta como redigida com 75% de cobertura. Por serem scans de documentos reais, as imagens do BID não foram enviadas à API da OpenAI (cota do programa de compartilhamento de dados).
 
 Não usados ainda: MIDV-2020 (5 GB), VISPR Redactions (fotos reais de pessoas), Nemotron-PII e pii-br-synthetic (só texto).
@@ -125,7 +158,7 @@ Ainda fora: uma ferramenta de nuvem (Google SDP ou Textract + Comprehend) e um L
 
 ## 3. Resultados
 
-Cerca de 30 mil chamadas a modelos: 10,3 mil no conjunto sintético em inglês, 8,2 mil no português, 11,7 mil nos três conjuntos externos. Custo: US$ 36 no OpenRouter, mais a cota gratuita diária da API da OpenAI. Tabelas completas em [outputs/summary.md](outputs/summary.md) (geradas por [scripts/summarize.py](scripts/summarize.py)); uma linha por execução, com intervalos de confiança, em [outputs/results.csv](outputs/results.csv).
+Cerca de 30 mil chamadas a modelos: 10,3 mil no conjunto sintético em inglês, 8,2 mil no português, 11,7 mil nos três conjuntos externos. Custo: US$ 36 pagos no OpenRouter; as chamadas à OpenAI couberam na cota gratuita diária e custariam cerca de US$ 31 a preço de tabela. Tabelas completas em [outputs/summary.md](outputs/summary.md) (geradas por [scripts/summarize.py](scripts/summarize.py)); uma linha por execução, com intervalos de confiança, em [outputs/results.csv](outputs/results.csv).
 
 **Todas as tabelas das seções 3.1 a 3.4 são do inglês.** Como ler as diferenças: com 100 documentos, o intervalo de 95% da fração de páginas totalmente redigidas tem até ±10 pontos; com 50 documentos (os três modelos de fronteira), até ±13. No F1 de detecção, ±0,006. Diferenças menores que isso não são ranking.
 
@@ -167,6 +200,12 @@ F1 por valor. As cinco primeiras colunas são o mesmo modelo lendo o mesmo docum
 
 ### 3.2 Redação: a página sai sem nenhum dado visível? (QP2)
 
+O produto final é a página com tarjas. Um caso que dá certo:
+
+![Entrada e saída de uma redação bem-sucedida](docs/figures/redaction_before_after.jpg)
+
+Nas figuras de exemplo desta seção, a tarja preta é o que o sistema esconderia; cada menção de PII aparece **contornada em verde** quando ao menos 90% dela está coberta e **em vermelho** quando continua legível.
+
 Porcentagem de **documentos totalmente redigidos** (toda menção com pelo menos 90% da área coberta). As colunas comparam quem lê e quem localiza.
 
 | Modelo | Docs | Limpa: caixas do próprio VLM | Limpa: VLM lê, OCR localiza | Scan leve: OCR → LLM | Scan ruim: VLM lê, OCR localiza | Scan ruim: OCR → LLM | Scan ruim: VLM lê, caixas verdadeiras |
@@ -186,10 +225,18 @@ Porcentagem de **documentos totalmente redigidos** (toda menção com pelo menos
 
 - **Detectar bem não basta para redigir bem.** Todos têm F1 ≥ 0,96 em páginas legíveis, mas a fração de páginas totalmente redigidas vai de 46% a 92%. Com cerca de 10 menções por documento, um recall de 0,97 por menção já deixa uma em cada quatro páginas com algo visível.
 - **Caixas desenhadas pelo próprio VLM só são confiáveis no GPT-6.1 Sol**: 86% das páginas limpas (intervalo 76–94%) e 0,5% da área de PII à mostra. Gemini 4 Hydrogen, Gemini Flash e Claude Sonnet ficam entre 52% e 61%; os demais, em 23% ou menos; os modelos abertos, entre 0% e 14%.
+![Quem desenha as caixas: o próprio modelo ou o OCR](docs/figures/redaction_who_draws.jpg)
+
+*O mesmo documento, três arranjos. O Claude Haiku nomeia todos os valores certos, mas as caixas que ele desenha saem deslocadas; com as caixas do OCR, o mesmo modelo cobre tudo.*
+
 - **Margem maior ajuda só quem já acerta por pouco.** Com 16 px de margem (em vez de 2), o GPT-6.1 Sol chega a 100% e o Gemini 4 Hydrogen a 80%; Claude Haiku (28%), GPT-5.6 Terra (33%) e Qwen 27B (23%) continuam longe. Ler as coordenadas em outra convenção (yxyx, pixels) não melhora nenhum modelo.
 - **O híbrido (VLM diz o quê, OCR diz onde) iguala ou supera as caixas do VLM em todos os modelos** (no GPT-6.1 Sol por 6 pontos, dentro do intervalo) e chega a 92% com Gemini 4 Hydrogen e GPT-6.1 Sol.
 - **Em páginas legíveis, o pipeline clássico empata com o híbrido.** No scan leve, OCR → LLM e VLM + OCR ficam a poucos pontos um do outro: quando o OCR funciona, a visão do VLM não acrescenta redação. As melhores configurações chegam a 96%.
 - **No scan ruim, quem lê melhor não redige melhor.** Os VLMs fortes leem quase tudo (F1 0,98), mas o híbrido só redige 40% das páginas: a string correta do VLM não casa com o que o OCR leu errado, e a menção fica sem caixa. O OCR → LLM redige mais (48–64%) mesmo com F1 de 0,84, porque a string errada que ele devolve casa com as próprias caixas. Com as caixas verdadeiras, os mesmos VLMs chegariam a 78–84%: **o gargalo é localizar, não reconhecer.** Nenhuma configuração testada sem caixas verdadeiras passa de 64% (caixas do VLM não foram testadas no scan ruim).
+
+![Scan ruim: quem lê melhor não redige melhor](docs/figures/redaction_bad_scan.jpg)
+
+*Scan ruim de uma conversa. À esquerda, o Gemini lê a senha corretamente, mas o OCR leu outra coisa e a string não encontra caixa. No centro, o pipeline só de texto cobre a senha porque usa a própria leitura do OCR. À direita, as caixas verdadeiras. O nome no topo fica com menos de 90% de cobertura nos dois arranjos implantáveis.*
 
 Vazamento de área e excesso de redação estão em [outputs/summary.md](outputs/summary.md). Em resumo: com caixas do OCR, 1–9% da área de PII fica à mostra em páginas legíveis e 0,4–4% das palavras não sensíveis são cobertas; no scan ruim, o excesso sobe para 4–12%.
 
@@ -205,6 +252,10 @@ Mesmos documentos em inglês; GLiNER e regex localizam com as caixas do OCR, o P
 | GLiNER-PII + regex | Scan ruim | 0,752 | 0,804 | 0,706 | 14,7% | 10,0% | 24% |
 | Presidio (Tesseract + spaCy) | Imagem limpa | 0,574 | 0,481 | 0,713 | 29,5% | 10,5% | 0% |
 | Presidio (Tesseract + spaCy) | Scan ruim | 0,111 | 0,278 | 0,069 | 87,9% | 1,9% | 0% |
+
+![Presidio, GLiNER e um VLM no mesmo documento](docs/figures/redaction_baselines.jpg)
+
+*O Presidio cobre rótulos de campo ("Date", "Address:") e deixa endereço, telefone e placa; o GLiNER deixa passar uma menção; o Gemini com caixas do OCR cobre todas.*
 
 - **OCR + GLiNER-PII + regex é um baseline sério.** 59% das páginas limpas totalmente redigidas: acima de cinco dos doze modelos no arranjo híbrido, sem nenhuma API. O que lhe falta é precisão (0,91) e os scans ruins (24%).
 - **Fora do conjunto sintético, ele cai mais do que os LLMs** (seção 3.4): 54% no hyperbots, 22% no WebPII.
@@ -236,6 +287,10 @@ Documentos totalmente redigidos. "Caixas do VLM" aqui usa o prompt que pede uma 
 - **Em capturas de tela, OCR → LLM é claramente o melhor arranjo** (90–94% com Gemini 4 Hydrogen e GPT-6.1 Sol) e o híbrido é o pior (36–60% para os modelos proprietários). O motivo é o mesmo do scan ruim: o VLM devolve "255 Barbara Cove", a página mostra também "255 BARBARA COVE", e a segunda forma fica sem caixa quando o modelo não a lista em separado.
 - **O prompt de caixas importa tanto quanto o modelo.** O prompt original pedia cada valor distinto uma única vez. Em páginas que repetem um valor (66% das do hyperbots), um modelo obediente desenha uma caixa só e deixa a segunda ocorrência à mostra: GPT-6.1 Sol redigia 25% das páginas do hyperbots e Gemini 4 Hydrogen 30%. Pedindo uma caixa por ocorrência, passam a 90% e 84%. O conjunto sintético não repete valores, então os números da seção 3.2 não mudam.
 - **Amostras pequenas nos modelos de fronteira** (20 a 50 páginas): o intervalo do GPT-6.1 Sol no hyperbots é de 75% a 100%.
+
+![Efeito do prompt de caixas em uma página que repete o nome](docs/figures/redaction_occurrences.jpg)
+
+*GPT-6.1 Sol na mesma página do hyperbots. Com o prompt original, o nome repetido na linha de assinatura fica à mostra; pedindo uma caixa por ocorrência, a página sai completa.*
 
 ### 3.5 Abertos × proprietários, e um modelo local (QP4)
 
@@ -271,23 +326,27 @@ O mesmo desenho, com 100 documentos em pt-BR (ficha, carta, recibo, receituário
 
 ### 3.7 Custo e latência
 
-Por documento, imagem limpa em inglês, pipeline `vlm`. Preços do OpenRouter em novembro de 2026; a latência de API inclui a fila do provedor.
+Por 1.000 documentos em inglês, pelo preço de tabela de novembro de 2026. Nos modelos proprietários, ler a imagem custa de 1,4 a 2,9 vezes o que custa mandar o texto do OCR; pedir caixas custa ainda mais, porque a resposta é mais longa. A latência de API inclui a fila do provedor.
 
-| Modelo | US$ por 1.000 documentos | Latência média (s) |
-|---|---|---|
-| Gemini 4 Hydrogen | 7,69 | 5,8 |
-| Claude Sonnet 5.5 | 8,77 | 2,5 |
-| GPT-6.1 Sol | 6,97 (preço de tabela; rodou na cota gratuita) | 3,8 |
-| Gemini 3.8 Flash | 2,10 | 5,4 |
-| Claude Haiku 5.5 | 0,44 | 1,9 |
-| GPT-5.6 Terra | cota gratuita | 2,5 |
-| GPT-5.6 Luna | cota gratuita | 4,0 |
-| Qwen 3.8 27B | 1,63 | 3,9 |
-| Gemma 4 31B | 0,15 | 3,2 |
-| Gemma 4 26B-A4B | 0,10 | 2,1 |
-| Mistral Small 2603 | 0,48 | 2,0 |
-| Qwen3-VL 8B | 0,71 | 13,2 |
-| Qwen3-VL 8B, local | eletricidade | 7,0 |
+| Modelo | VLM lê a imagem (US$) | VLM lê e desenha caixas (US$) | OCR → LLM (US$) | Latência, imagem (s) |
+|---|---|---|---|---|
+| Gemini 4 Hydrogen | 7,69 | 10,66 | 5,58 | 5,8 |
+| Claude Sonnet 5.5 | 8,77 | 9,97 | 4,00 | 2,5 |
+| GPT-6.1 Sol | 6,97 | 9,35 | 2,41 | 3,8 |
+| Gemini 3.8 Flash | 2,10 | 2,64 | 1,12 | 5,4 |
+| Claude Haiku 5.5 | 0,44 | 0,73 | 0,21 | 1,9 |
+| GPT-5.6 Terra | 7,64 | 13,11 | 3,26 | 2,5 |
+| GPT-5.6 Luna | 0,96 | 2,42 | 0,42 | 4,0 |
+| Qwen 3.8 27B | 1,63 | 3,52 | 1,19 | 3,9 |
+| Gemma 4 31B | 0,15 | 0,22 | 0,16 | 3,2 |
+| Gemma 4 26B-A4B | 0,10 | 0,14 | 0,11 | 2,1 |
+| Mistral Small 2603 | 0,48 | 0,60 | 0,16 | 2,0 |
+| Qwen3-VL 8B | 0,71 | 0,87 | 0,28 | 13,2 |
+| Qwen3-VL 8B, local | eletricidade | eletricidade | eletricidade | 7,0 |
+
+- **Os três modelos da OpenAI rodaram na cota gratuita diária**; os valores acima são tokens medidos × preço de tabela (GPT-6.1 Sol US$ 2 / 10 por milhão de tokens de entrada / saída, GPT-5.6 Terra 2 / 12, GPT-5.6 Luna 0,20 / 1,20). Pelo mesmo cálculo, todas as chamadas deste estudo a esses modelos custariam cerca de US$ 31 (Terra 22, Sol 5, Luna 3).
+- **O GPT-5.6 Terra custa o mesmo que os modelos de fronteira** (US$ 7,64 por mil páginas lidas), mas redige no nível do Claude Haiku (US$ 0,44) e abaixo do Gemini Flash (US$ 2,10).
+- **Melhor relação custo-resultado em páginas legíveis:** OCR → Gemini Flash (US$ 1,12 por mil páginas, 93% das páginas de scan leve totalmente redigidas) e, entre os proprietários de fronteira, OCR → GPT-6.1 Sol (US$ 2,41, 96%).
 
 ### 3.8 Limitações
 
@@ -369,9 +428,10 @@ Revisão da literatura (reprodutível, só biblioteca padrão): `python3 review/
 ## 5. Estrutura
 
 ```
+docs/figures/    figuras deste README (scripts/make_figures.py)
 piibench/        código do benchmark (taxonomia, métricas, pipelines, baselines, cliente, gerador sintético, loaders)
 configs/         registro de modelos (API e locais)
-scripts/         estudo principal com teto de gasto, OCR em lote, tabelas de resumo
+scripts/         estudos com teto de gasto, OCR em lote, tabelas de resumo, figuras
 review/          protocolo, strings de busca, triagem e síntese da revisão
 tests/           testes das partes puras
 data/, outputs/  gerados; no git ficam só outputs/results.csv e outputs/summary.md

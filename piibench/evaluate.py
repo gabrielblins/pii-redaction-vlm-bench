@@ -54,6 +54,16 @@ def bootstrap_ci(docs: list[dict], n_boot: int = 1000, seed: int = 0) -> dict:
     return {k: float(v) for k, v in out.items()}
 
 
+def _cost(usage: dict, model_cfg: dict) -> float:
+    """Billed cost if the provider reported one, else list price x tokens (free-quota runs)."""
+    if usage.get("cost"):
+        return usage["cost"]
+    price = model_cfg.get("price")
+    if not price:
+        return 0.0
+    return (usage.get("prompt_tokens", 0) * price[0] + usage.get("completion_tokens", 0) * price[1]) / 1e6
+
+
 def score_file(path: Path, groundings: list[str], pad: float, cfg: dict) -> list[dict]:
     dataset, variant, pipeline, model = path.stem.split("__")
     samples, sdir = load_samples(dataset, variant)
@@ -63,7 +73,7 @@ def score_file(path: Path, groundings: list[str], pad: float, cfg: dict) -> list
     base = {"dataset": dataset, "variant": variant if pipeline not in TEXT_PIPELINES else "text",
             "pipeline": pipeline, "model": model, "n": len(preds),
             "parse_fail": sum(p.get("parse_ok") is False for p in preds),
-            "cost_usd": round(sum((p.get("usage") or {}).get("cost") or 0 for p in preds), 4),
+            "cost_usd": round(sum(_cost(p.get("usage") or {}, cfg.get(model, {})) for p in preds), 4),
             "latency_s": round(sum(p.get("latency") or 0 for p in preds) / max(1, len(preds)), 2)}
 
     has_words = bool(samples and samples[0].get("words"))  # external sets have no word boxes -> no oracle grounding

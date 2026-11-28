@@ -93,8 +93,8 @@ for m in NAMES:
         n = cost[m][1]
         usd = sum(float(r["cost_usd"]) for r in rows if (r["variant"], r["pipeline"], r["grounding"], r["model"]) == ("clean", "vlm", "oracle", m)
                   and r["dataset"] in SYNTH) / n
-        free = "local" if m.startswith("local-") else "cota gratuita"
-        out.append(f"| {NAMES[m]} | {free if usd == 0 else f'{1000 * usd:.2f}'} | {lat[m][0]:.1f} |")
+        note = " (preço de tabela; rodou na cota gratuita)" if m.startswith("gpt") else ""
+        out.append(f"| {NAMES[m]} | {'local' if usd == 0 else f'{1000 * usd:.2f}{note}'} | {lat[m][0]:.1f} |")
 parts.append("\n".join(out) + "\n")
 
 # ---- baselines without an LLM, on the synthetic set
