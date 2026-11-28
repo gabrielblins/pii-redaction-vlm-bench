@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VLMs e anonimização de PII</title>
+<style>
+/*__FONTS__*/
+/* Layout: a fixed 1600x900 stage scaled to the window. Each slide is one claim (top left) and one
+   dominant visual. The black redaction bar is the recurring motif; green/red mean covered/leaked. */
+:root {
+  --paper: #eef1f4; --surface: #ffffff; --ink: #0f141b; --ink-2: #485362; --ink-3: #7d8896; --line: #d5dbe3;
+  --bar: #0b0d10; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --ok: #0a7d2c; --ok-bg: #e2f3e6; --bad: #cf222e; --bad-bg: #fde7e9;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #1a1f26; color: var(--ink); font-family: var(--body); overflow: hidden; }
+#stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; background: var(--paper); overflow: hidden; }
+.slide { position: absolute; inset: 0; padding: 64px 80px 72px; display: none; flex-direction: column; gap: 28px; }
+.slide.active { display: flex; }
+.kicker { font: 600 17px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+h1, h2 { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h1 { font-size: 84px; line-height: 1.02; }
+h2 { font-size: 50px; line-height: 1.08; max-width: 1300px; }
+h2 em, h1 em { font-style: normal; background: var(--bar); color: var(--surface); padding: 0 .16em; border-radius: 4px; white-space: nowrap; }
+p { margin: 0; }
+.lead { font-size: 27px; line-height: 1.38; color: var(--ink-2); max-width: 60ch; }
+.body { flex: 1; min-height: 0; display: grid; gap: 40px; align-items: center; }
+.cols-2 { grid-template-columns: 1fr 1fr; }
+.cols-5-7 { grid-template-columns: 5fr 7fr; }
+.cols-7-5 { grid-template-columns: 7fr 5fr; }
+.cols-4-8 { grid-template-columns: 4fr 8fr; }
+.stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; }
+.num { font-variant-numeric: tabular-nums; }
+.big { font: 700 76px/1 var(--display); letter-spacing: -.03em; }
+.cap { font-size: 20px; line-height: 1.35; color: var(--ink-2); }
+.small { font-size: 18px; line-height: 1.4; color: var(--ink-3); }
+.take { font-size: 25px; line-height: 1.36; color: var(--ink); padding-left: 20px; border-left: 6px solid var(--bar); }
+.take b { font-weight: 700; }
+ul.points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; font-size: 24px; line-height: 1.36; color: var(--ink-2); }
+ul.points b { color: var(--ink); }
+.bar { background: var(--bar); color: transparent; border-radius: 3px; user-select: none; }
+
+/* footer */
+#foot { position: absolute; left: 80px; right: 80px; bottom: 26px; display: flex; align-items: center; gap: 18px; font: 500 15px/1 var(--mono); color: var(--ink-3); }
+#prog { flex: 1; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+#prog i { display: block; height: 100%; background: var(--bar); width: 0; transition: width .25s; }
+#timer.over { color: var(--bad); font-weight: 700; }
+.nav { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 600 15px/1 var(--mono); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.nav:hover { border-color: var(--ink-3); color: var(--ink); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--s1); outline-offset: 2px; }
+#notes { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(15, 20, 27, .96); color: #e8edf2; padding: 22px 80px 26px; font-size: 21px; line-height: 1.45; display: none; z-index: 20; }
+#notes.on { display: block; }
+#notes b { color: #fff; }
+#notes .t { font: 600 15px/1 var(--mono); color: #9fb0c3; letter-spacing: .06em; text-transform: uppercase; display: block; margin-bottom: 8px; }
+aside.notes { display: none; }
+#tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 16px; line-height: 1.4; padding: 10px 12px; border-radius: 8px; z-index: 30; display: none; max-width: 340px; }
+#tip b { font-weight: 700; }
+#tip .num { font-family: var(--mono); }
+
+/* title slide */
+.title-grid { grid-template-columns: 7fr 5fr; gap: 56px; }
+.doc { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 38px 40px; font: 500 21px/1.9 var(--mono); color: var(--ink-2); box-shadow: 0 18px 40px -22px rgba(15, 20, 27, .45); transform: rotate(1.6deg); }
+.doc .h { font: 700 24px/1.2 var(--display); color: var(--ink); margin-bottom: 14px; }
+.doc .r { position: relative; display: inline-block; color: var(--ink); }
+.doc .r::after { content: ""; position: absolute; inset: 4px -4px; background: var(--bar); border-radius: 3px; transform-origin: left; }
+.slide.active .doc .r::after { animation: cover .5s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i) * .16s + .3s); }
+.doc .leak { background: var(--bad-bg); outline: 2px solid var(--bad); border-radius: 3px; padding: 0 4px; color: var(--ink); }
+.doc .tag { font: 600 15px/1 var(--mono); color: var(--bad); margin-left: 10px; letter-spacing: .04em; }
+@keyframes cover { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .slide.active .doc .r::after { animation: none; } }
+
+/* flows */
+.flow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 21px; }
+.chip { border: 1.5px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 16px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.chip.read { border-color: var(--s1); background: #e9f1fb; }
+.chip.loc { border-color: var(--s2); background: #fdece5; }
+.chip.dark { background: var(--bar); border-color: var(--bar); color: #fff; }
+.arrow { color: var(--ink-3); font: 600 22px/1 var(--mono); }
+.lane { display: grid; grid-template-columns: 210px 1fr 300px; gap: 20px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+.lane:first-child { border-top: 0; }
+.lane .name { font: 600 19px/1.2 var(--mono); color: var(--ink); }
+.lane .role { font-size: 19px; line-height: 1.35; color: var(--ink-2); }
+.q { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.q .card { padding: 22px 24px; }
+.q .n { font: 600 16px/1 var(--mono); color: var(--ink-3); letter-spacing: .08em; }
+.q .t { font: 700 26px/1.2 var(--display); margin: 10px 0 6px; }
+.q .d { font-size: 19px; line-height: 1.38; color: var(--ink-2); }
+
+/* funnel */
+.funnel { display: flex; flex-direction: column; gap: 10px; }
+.funnel .f { display: flex; align-items: center; gap: 18px; }
+.funnel .w { height: 62px; background: var(--bar); border-radius: 6px; display: flex; align-items: center; padding: 0 18px; color: #fff; font: 700 30px/1 var(--display); }
+.funnel .l { font-size: 20px; color: var(--ink-2); line-height: 1.3; }
+
+/* variant switcher, before/after, demo */
+.seg { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg button { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-2); font: 600 19px/1.2 var(--body); padding: 12px 16px; border-radius: 10px; cursor: pointer; text-align: left; }
+.seg button small { display: block; font: 500 14px/1.3 var(--mono); color: var(--ink-3); margin-top: 4px; }
+.seg button[aria-pressed="true"] { background: var(--bar); border-color: var(--bar); color: #fff; }
+.seg button[aria-pressed="true"] small { color: #b8c2cd; }
+.seg.col { flex-direction: column; }
+.frame { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 18px 40px -26px rgba(15, 20, 27, .5); }
+.frame img, .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ba { --p: 100%; }
+.ba svg { clip-path: inset(0 calc(100% - var(--p)) 0 0); }
+.ba .handle { position: absolute; top: 0; bottom: 0; left: var(--p); width: 3px; background: var(--s1); }
+input[type=range] { width: 100%; accent-color: var(--bar); }
+.verdict { display: inline-flex; align-items: center; gap: 10px; font: 700 22px/1.2 var(--display); padding: 10px 16px; border-radius: 10px; }
+.verdict.ok { background: var(--ok-bg); color: var(--ok); }
+.verdict.bad { background: var(--bad-bg); color: var(--bad); }
+.leaks { display: flex; flex-wrap: wrap; gap: 8px; font: 500 16px/1.2 var(--mono); }
+.leaks span { background: var(--bad-bg); color: var(--bad); border-radius: 6px; padding: 6px 9px; }
+.legend { display: flex; gap: 22px; flex-wrap: wrap; font-size: 18px; color: var(--ink-2); align-items: center; }
+.legend i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+.legend i.o { background: transparent; border: 3px solid; }
+
+/* models, metric pills, tiles */
+.groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.groups h3 { font: 600 16px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; margin: 0 0 12px; color: var(--ink-3); }
+.groups .m { font-size: 18.5px; line-height: 1.6; color: var(--ink); white-space: nowrap; }
+.groups .card { padding: 22px 20px; }
+.groups .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 9px; }
+.pills { display: flex; gap: 8px; }
+.pills i { width: 46px; height: 30px; border-radius: 5px; background: var(--bar); outline: 3px solid var(--ok); outline-offset: 2px; }
+.pills i.x { background: var(--bad-bg); outline-color: var(--bad); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.tile .v { font: 700 36px/1 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+.tile.card { padding: 22px 20px; }
+.tile .k { font-size: 17px; color: var(--ink-2); margin-top: 8px; line-height: 1.3; }
+table.use { border-collapse: collapse; width: 100%; font-size: 21px; }
+table.use td { padding: 13px 10px; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.3; }
+table.use tr:first-child td { border-top: 0; }
+table.use td:first-child { color: var(--ink-2); width: 32%; }
+table.use td:last-child { text-align: right; font: 700 24px/1.2 var(--display); white-space: nowrap; }
+
+/* charts */
+.chart { width: 100%; height: 100%; min-height: 0; }
+.chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.chart text { font-family: var(--body); fill: var(--ink-2); }
+.chart .v { font-family: var(--mono); font-weight: 600; fill: var(--ink); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--ink-3); font-size: 15px; font-family: var(--mono); }
+.hit { cursor: default; }
+
+@media print {
+  @page { size: 1600px 900px; margin: 0; }
+  html, body { overflow: visible; height: auto; background: #fff; }
+  #stage { position: static; transform: none !important; width: 1600px; height: auto; overflow: visible; }
+  .slide { position: relative; display: flex !important; width: 1600px; height: 900px; page-break-after: always; break-after: page; }
+  #foot, #notes, #tip { display: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1 -->
+<section class="slide">
+  <div class="kicker">Visão Computacional · PPGTI3007 · 2026.2 · Categoria 9: LLMs e VLMs</div>
+  <div class="body title-grid">
+    <div class="stack" style="gap:30px">
+      <h1>VLMs conseguem <em>anonimizar</em> documentos?</h1>
+      <p class="lead">Avaliação de modelos de visão-linguagem na detecção e anonimização de dados pessoais (PII) em texto, imagens e documentos digitalizados.</p>
+      <p class="small" style="font-size:21px;color:var(--ink-2)">Gabriel Barros Lins</p>
+    </div>
+    <div class="doc" aria-hidden="true">
+      <div class="h">Customer registration form</div>
+      Full name: <span class="r" style="--i:0">Mario Hernandez</span><br>
+      Date of birth: <span class="r" style="--i:1">01/27/1977</span><br>
+      SSN: <span class="leak">824-62-8194</span><span class="tag">← 1 vazamento</span><br>
+      Address: <span class="r" style="--i:2">6281 Castro Springs</span><br>
+      Phone: <span class="r" style="--i:3">139-099-6030</span><br>
+      E-mail: <span class="r" style="--i:4">mario.h20@icloud.com</span>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">0:00 · 30 s</span>Pergunta do trabalho: dá para entregar um documento a um VLM e receber de volta a página anonimizada? O documento ao lado resume a resposta: quase tudo coberto, <b>e um dado que escapou</b>. Uma página com um SSN visível continua insegura.</aside>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="kicker">O problema</div>
+  <h2>Dados pessoais chegam como <em>imagem</em>, e precisam sair cobertos</h2>
+  <div class="body cols-5-7">
+    <div class="stack">
+      <ul class="points">
+        <li><b>Scans, fotos de formulários, capturas de tela.</b> Raramente texto limpo.</li>
+        <li>Antes de compartilhar, arquivar ou mandar para um serviço de IA, é preciso <b>localizar cada dado e cobri-lo</b>. A LGPD torna isso obrigação.</li>
+        <li>Caminho clássico: OCR → NER → tarjas. <b>A promessa dos VLMs:</b> ler a imagem e apontar o que é sensível, sem OCR.</li>
+      </ul>
+      <div class="stack" style="gap:8px">
+        <label for="ba-range" class="small">Arraste: entrada → saída de uma redação que deu certo</label>
+        <input type="range" id="ba-range" min="0" max="100" value="100">
+      </div>
+    </div>
+    <div class="frame ba" id="ba"></div>
+  </div>
+  <aside class="notes"><span class="t">0:30 · 1 min</span>Mostrar o controle: à esquerda a carta digitalizada, à direita a mesma carta com tarjas (OCR → Gemini). Este é o produto final. O trabalho mede <b>com que frequência</b> ele sai assim, completo.</aside>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="kicker">Perguntas de pesquisa</div>
+  <h2>O quanto a promessa do VLM se sustenta?</h2>
+  <div class="body cols-5-7">
+    <div class="stack" style="gap:26px">
+      <div class="stack" style="gap:10px">
+        <span class="small">Clássico</span>
+        <div class="flow"><span class="chip">imagem</span><span class="arrow">→</span><span class="chip read">OCR</span><span class="arrow">→</span><span class="chip">NER / LLM</span><span class="arrow">→</span><span class="chip dark">tarjas</span></div>
+      </div>
+      <div class="stack" style="gap:10px">
+        <span class="small">Promessa</span>
+        <div class="flow"><span class="chip">imagem</span><span class="arrow">→</span><span class="chip read">VLM</span><span class="arrow">→</span><span class="chip dark">tarjas</span></div>
+      </div>
+      <p class="take">Foco em <b>documentos em inglês</b>; português entra como verificação.</p>
+    </div>
+    <div class="q">
+      <div class="card"><div class="n">QP1</div><div class="t">Lacuna de modalidade</div><div class="d">No mesmo documento, quanto se perde ao ler pixels em vez de texto?</div></div>
+      <div class="card"><div class="n">QP2</div><div class="t">Localização</div><div class="d">O VLM sabe dizer <b>onde</b> está o dado, bem o bastante para cobrir?</div></div>
+      <div class="card"><div class="n">QP3</div><div class="t">Robustez</div><div class="d">E com ruído, baixa resolução, inclinação, foto de celular?</div></div>
+      <div class="card"><div class="n">QP4</div><div class="t">Abertos × proprietários</div><div class="d">Modelos abertos chegam perto? A que custo?</div></div>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">1:30 · 45 s</span>Quatro perguntas. A segunda é a que decide tudo: nomear o dado é uma coisa, <b>dizer onde ele está na página</b> é outra.</aside>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="kicker">Revisão sistemática</div>
+  <h2>A literatura tinha as peças, mas não a <em>comparação pareada</em></h2>
+  <div class="body cols-2">
+    <div class="funnel" id="funnel"></div>
+    <div class="stack">
+      <ul class="points">
+        <li><b>Já estabelecido:</b> VLMs leem bem e localizam mal; quase toda página redigida ainda vaza algum identificador.</li>
+        <li><b>Lacuna:</b> nenhum estudo passa os <b>mesmos documentos</b> por texto verdadeiro, OCR + NER e VLM sobre pixels, com as mesmas métricas.</li>
+        <li><b>Mais próximos:</b> LeakageBench, VisShield, WebPII, GUIGuard-Bench.</li>
+      </ul>
+      <p class="small">Busca reprodutível na API do arXiv (5 consultas), triagem em duas etapas, protocolo e planilhas no repositório.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">2:15 · 45 s</span>541 registros, 60 incluídos. O achado que guia o desenho: as peças existem em trabalhos separados, mas ninguém mediu as três rotas <b>no mesmo documento</b>.</aside>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="kicker">Desenho experimental</div>
+  <h2>O mesmo documento em <em>cinco formas</em>: só a modalidade muda</h2>
+  <div class="body cols-4-8">
+    <div class="stack">
+      <div class="seg col" id="var-seg" role="group" aria-label="Variante"></div>
+      <p class="cap">Mais o <b>texto puro</b> do documento. Conteúdo idêntico e caixas conhecidas por construção.</p>
+      <p class="small">5 tipos de documento · 100 páginas em inglês, 100 em português · negativos difíceis: EIN/CNPJ, linha 1-800, protocolo, data de emissão.</p>
+    </div>
+    <div class="frame" id="var-frame"></div>
+  </div>
+  <aside class="notes"><span class="t">3:00 · 1 min</span>Clicar nas quatro variantes. Como o conteúdo é idêntico, qualquer diferença de acerto vem da modalidade. O scan ruim ainda é legível para uma pessoa. Teclas 1–4 também trocam.</aside>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="kicker">Técnicas</div>
+  <h2>Sete pipelines: muda <em>quem lê</em> e <em>quem localiza</em></h2>
+  <div class="body" style="grid-template-columns:1fr;align-items:start">
+    <div class="card" style="padding:10px 28px">
+      <div class="lane"><div class="name">text</div><div class="flow"><span class="chip">texto verdadeiro</span><span class="arrow">→</span><span class="chip read">LLM</span></div><div class="role">Teto: nenhuma visão envolvida</div></div>
+      <div class="lane"><div class="name">ocr_llm</div><div class="flow"><span class="chip">imagem</span><span class="arrow">→</span><span class="chip read">OCR</span><span class="arrow">→</span><span class="chip">LLM</span><span class="arrow">→</span><span class="chip loc">caixas do OCR</span></div><div class="role">Clássico, em dois estágios</div></div>
+      <div class="lane"><div class="name">vlm + OCR</div><div class="flow"><span class="chip">imagem</span><span class="arrow">→</span><span class="chip read">VLM</span><span class="arrow">→</span><span class="chip">valores</span><span class="arrow">→</span><span class="chip loc">caixas do OCR</span></div><div class="role">Híbrido: o VLM diz o quê, o OCR diz onde</div></div>
+      <div class="lane"><div class="name">vlm_box</div><div class="flow"><span class="chip">imagem</span><span class="arrow">→</span><span class="chip read">VLM</span><span class="arrow">→</span><span class="chip loc">caixas do VLM</span></div><div class="role">Ponta a ponta: a promessa</div></div>
+      <div class="lane"><div class="name">baselines</div><div class="flow"><span class="chip">regex</span><span class="chip">OCR + GLiNER-PII</span><span class="chip">Presidio Image Redactor</span></div><div class="role">Sem LLM</div></div>
+    </div>
+    <div class="legend"><span><i style="background:#e9f1fb;border:1.5px solid var(--s1)"></i>quem lê</span><span><i style="background:#fdece5;border:1.5px solid var(--s2)"></i>quem localiza</span><span>Mesmo prompt, temperatura 0, taxonomia de 9 rótulos (PERSON, EMAIL, PHONE, ADDRESS, BIRTH_DATE, GOV_ID, FINANCIAL, CREDENTIAL, OTHER_ID)</span></div>
+  </div>
+  <aside class="notes"><span class="t">4:00 · 1 min</span>O ponto é separar duas tarefas: <b>ler</b> (azul) e <b>localizar</b> (laranja). O híbrido usa o VLM para ler e o OCR para localizar. Os modelos falam com o mesmo cliente compatível com OpenAI, com cache e teto de gasto.</aside>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="kicker">Modelos e métrica</div>
+  <h2>12 modelos e uma métrica que importa: a <em>página inteira</em></h2>
+  <div class="body" style="grid-template-columns:8fr 5fr">
+    <div class="stack">
+      <div class="groups" id="groups"></div>
+      <div class="tiles" id="tiles"></div>
+    </div>
+    <div class="card stack" style="gap:18px">
+      <p class="cap"><b style="color:var(--ink)">Documento totalmente redigido:</b> toda menção com ≥ 90% da área coberta.</p>
+      <div class="pills" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i class="x"></i><i></i><i></i><i></i><i></i></div>
+      <p class="verdict bad">9 de 10 cobertas → página reprovada</p>
+      <p class="small">Também: F1 de detecção por valor, área de PII vazada, excesso de redação, custo e latência. Intervalos de 95% por bootstrap.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">5:00 · 45 s</span>Três famílias de modelos; os abertos via API e um rodando local numa RTX 4060 Ti. A métrica principal é dura de propósito: <b>um dado visível reprova a página</b>.</aside>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="kicker">Resultado 1 · detecção</div>
+  <h2>Ler a imagem <em>não custa nada</em>, até o scan ficar ruim</h2>
+  <div class="body cols-7-5" style="align-items:stretch">
+    <div class="chart" id="c-forms"></div>
+    <div class="stack" style="justify-content:center">
+      <div class="legend" id="lg-forms"></div>
+      <p class="take">Texto, página limpa, scan leve e foto: <b>mesmo F1</b> (diferença ≤ 0,009 em 11 de 12 modelos).</p>
+      <p class="take">No scan ruim, Gemini e Claude ficam acima de 0,94; os três modelos da <b>OpenAI caem para 0,52–0,69</b>.</p>
+      <p class="small">F1 por valor, 100 documentos em inglês (50 nos três modelos de fronteira). A queda da OpenAI foi medida, não explicada.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">5:45 · 1 min 15 s</span>QP1 e QP3. As linhas são planas da esquerda até a foto: <b>não há lacuna de modalidade</b>. No scan ruim os modelos se separam. Passar o mouse numa linha mostra os valores.</aside>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="kicker">Resultado 2 · redação</div>
+  <h2>Detectar bem <em>não é</em> redigir bem</h2>
+  <div class="body cols-7-5" style="align-items:stretch">
+    <div class="chart" id="c-detect"></div>
+    <div class="stack" style="justify-content:center">
+      <div class="legend"><span><i style="background:var(--s1)"></i>páginas totalmente redigidas</span><span><i class="o" style="border-color:var(--ink);border-radius:50%"></i>F1 de detecção × 100</span></div>
+      <p class="take">Todos detectam com F1 ≥ 0,96. As páginas <b>sem nenhum dado visível</b> vão de 46% a 92%.</p>
+      <p class="take">Com ~10 menções por página, errar 3% delas já reprova <b>uma em cada quatro páginas</b>.</p>
+      <p class="small">Página limpa em inglês; o VLM lê, o OCR localiza. Traço fino: intervalo de 95%.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">7:00 · 1 min</span>Os círculos (detecção) estão todos colados à direita. As barras (página completa) não. Essa distância é o que as métricas usuais escondem.</aside>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="kicker">Resultado 3 · localização</div>
+  <h2>Quem <em>desenha as caixas</em> importa mais do que quem lê</h2>
+  <div class="body cols-7-5" style="align-items:stretch">
+    <div class="chart" id="c-boxes"></div>
+    <div class="stack" style="justify-content:center">
+      <div class="legend"><span><i style="background:var(--s2)"></i>caixas do próprio VLM</span><span><i style="background:var(--s1)"></i>VLM lê, OCR localiza</span></div>
+      <p class="take">As caixas do OCR igualam ou superam as do modelo em <b>todos os 12</b>.</p>
+      <p class="take">Só o <b>GPT-6.1 Sol</b> desenha caixas confiáveis (86%). Os modelos abertos: 0–14%.</p>
+      <p class="small">Página limpa em inglês, % de documentos totalmente redigidos. Os modelos acertam os valores; as caixas saem deslocadas.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">8:00 · 1 min</span>QP2. Mesmo modelo, mesma leitura, só muda quem coloca a tarja. O Claude Haiku vai de 23% para 68%. A demonstração mostra isso numa página.</aside>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="kicker">Resultado 4 · scan ruim</div>
+  <h2>No scan ruim, quem lê melhor <em>não redige</em> melhor</h2>
+  <div class="body cols-7-5" style="align-items:stretch">
+    <div class="chart" id="c-hard"></div>
+    <div class="stack" style="justify-content:center">
+      <div class="legend"><span><i style="background:var(--s1)"></i>VLM lê, OCR localiza</span><span><i style="background:var(--s2)"></i>OCR → LLM</span><span><i class="o" style="border-color:var(--ink-3)"></i>VLM + caixas verdadeiras</span></div>
+      <p class="take">O VLM lê certo (F1 0,98), mas a string correta <b>não casa com o que o OCR leu errado</b>: a menção fica sem caixa.</p>
+      <p class="take"><b>O gargalo é localizar, não reconhecer.</b> Melhor arranjo implantável: 64%.</p>
+      <p class="small">% de documentos totalmente redigidos, scan ruim em inglês.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">9:00 · 1 min</span>O contorno cinza é o que os mesmos VLMs fariam com localização perfeita: 78–84%. Com o OCR real, 40%. O pipeline só de texto redige mais porque a string errada dele casa com as próprias caixas.</aside>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <div class="kicker">Resultado 5 · baselines e conjuntos externos</div>
+  <h2>O Presidio padrão não fecha <em>nenhuma página</em>; o prompt pesa tanto quanto o modelo</h2>
+  <div class="body cols-2" style="align-items:stretch">
+    <div class="stack">
+      <p class="cap"><b style="color:var(--ink)">Sem LLM × com LLM</b> · página limpa, % totalmente redigidas</p>
+      <div class="chart" id="c-base"></div>
+    </div>
+    <div class="stack">
+      <p class="cap"><b style="color:var(--ink)">hyperbots, caixas do VLM:</b> “cada valor uma vez” → “uma caixa por ocorrência”</p>
+      <div class="chart" id="c-prompt"></div>
+      <p class="small">66% das páginas do hyperbots repetem um valor (o nome na assinatura). Um modelo obediente desenhava uma caixa só. Em capturas de tela (WebPII), OCR → LLM chega a 90–94%.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">10:00 · 1 min</span>Esquerda: GLiNER + regex é um baseline sério (59%); o Presidio como vem, zero. Direita: uma frase do prompt levou o GPT-6.1 Sol de 25% a 90% nas páginas externas. Os achados se repetem fora do conjunto sintético.</aside>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <div class="kicker">Demonstração</div>
+  <h2 style="font-size:42px">Mesma página, sistemas diferentes: o que cada um <em>deixa à mostra</em></h2>
+  <div class="body" style="grid-template-columns:330px 1fr;align-items:start;gap:28px">
+    <div class="stack" style="gap:16px">
+      <div class="seg col" id="demo-docs" role="group" aria-label="Documento"></div>
+      <div class="legend" style="flex-direction:column;align-items:flex-start;gap:8px;font-size:16px"><span><i style="background:var(--bar)"></i>tarja do sistema</span><span><i class="o" style="border-color:var(--ok)"></i>menção coberta</span><span><i class="o" style="border-color:var(--bad);background:var(--bad-bg)"></i>menção legível</span></div>
+    </div>
+    <div class="stack" style="gap:14px">
+      <div class="seg" id="demo-sys" role="group" aria-label="Sistema"></div>
+      <div style="display:flex;gap:20px;align-items:flex-start">
+        <div class="frame" id="demo-frame"></div>
+        <div class="stack" style="gap:12px;flex:1;min-width:0">
+          <p class="verdict" id="demo-verdict"></p>
+          <p class="small" id="demo-note"></p>
+          <div class="leaks" id="demo-leaks"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">11:00 · 2 min</span>Roteiro: (1) ficha limpa: Presidio → Claude Haiku com caixas dele → Claude Haiku + OCR → GPT-6.1 Sol. (2) scan ruim: Gemini + OCR × OCR → Gemini. (3) hyperbots: os dois prompts do GPT-6.1 Sol. (4) ficha em português: Presidio sem CPF. São saídas reais gravadas nos experimentos.</aside>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <div class="kicker">Custo</div>
+  <h2>Mais caro <em>não</em> é mais redigido</h2>
+  <div class="body cols-7-5" style="align-items:stretch">
+    <div class="chart" id="c-cost"></div>
+    <div class="stack" style="justify-content:center">
+      <div class="legend" id="lg-cost"></div>
+      <p class="take"><b>OCR → Gemini Flash:</b> US$ 1,12 por mil páginas, 93% completas. <b>OCR → GPT-6.1 Sol:</b> US$ 2,41, 96%.</p>
+      <p class="take">O GPT-5.6 Terra custa como modelo de fronteira e redige como o Claude Haiku, 15 vezes mais barato.</p>
+      <p class="small">Scan leve em inglês, arranjo OCR → LLM. Preço de tabela por 1.000 páginas (eixo logarítmico); os modelos da OpenAI rodaram na cota gratuita. Estudo inteiro: 30 mil chamadas, US$ 36.</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">13:00 · 45 s</span>QP4. Os modelos abertos custam centavos e detectam tão bem quanto os proprietários, mas fecham menos páginas. O Qwen3-VL 8B rodando local em 4 bits repete o resultado da API (F1 0,956 × 0,959) a 7 s por página.</aside>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <div class="kicker">Conclusões</div>
+  <h2>O VLM lê. Ainda <em>não redige sozinho</em>.</h2>
+  <div class="body cols-2" style="align-items:start">
+    <ul class="points">
+      <li><b>Sem lacuna de modalidade</b> em páginas legíveis; o scan ruim separa os modelos.</li>
+      <li><b>Detectar ≠ redigir:</b> F1 ≥ 0,96, páginas completas de 46% a 92%.</li>
+      <li><b>Localização é o gargalo.</b> Caixas do OCR ≥ caixas do modelo; só o GPT-6.1 Sol desenha bem.</li>
+      <li><b>Nada chega a 100%:</b> 92–96% em páginas legíveis, 64% em scans ruins. Revisão humana continua necessária.</li>
+      <li><b>Em português o quadro é o mesmo</b> (F1 a até 0,014 do inglês); em RG/CNH reais, 72% no melhor caso.</li>
+    </ul>
+    <div class="stack">
+      <div class="card" style="padding:14px 24px">
+        <table class="use">
+          <tr><td>Página legível</td><td>OCR → LLM forte</td><td class="num">92–96%</td></tr>
+          <tr><td>Captura de tela</td><td>OCR → LLM forte</td><td class="num">90–94%</td></tr>
+          <tr><td>Scan ruim</td><td>OCR → LLM + revisão</td><td class="num">64%</td></tr>
+          <tr><td>Sem API</td><td>OCR + GLiNER + regex</td><td class="num">59%</td></tr>
+          <tr><td>Presidio padrão</td><td>não usar como está</td><td class="num">0%</td></tr>
+        </table>
+      </div>
+      <p class="small"><b style="color:var(--ink-2)">Limites:</b> núcleo sintético; amostras pequenas nos modelos de fronteira; um prompt por braço; um único OCR.</p>
+      <p class="take" style="font-size:22px"><b>Próximo passo:</b> dar ao VLM os tokens do OCR para ele escolher, em vez de casar strings entre dois leitores.</p>
+      <p class="cap" style="font-family:var(--mono);color:var(--ink)">github.com/gabrielblins/pii-redaction-vlm-bench</p>
+    </div>
+  </div>
+  <aside class="notes"><span class="t">13:45 · 1 min 15 s</span>Fechar com a tabela prática e os limites. Trabalhos futuros: dar ao VLM os tokens do OCR para escolher (resolve o descasamento de strings), documentos reais em inglês, LayoutLMv3 ajustado.</aside>
+</section>
+
+<div id="foot">
+  <span id="count" class="num"></span>
+  <div id="prog"><i></i></div>
+  <span id="timer" class="num" title="T: zerar o cronômetro">00:00</span>
+  <button class="nav" id="btn-notes" title="N">notas</button>
+  <button class="nav" id="btn-prev" aria-label="Slide anterior">←</button>
+  <button class="nav" id="btn-next" aria-label="Próximo slide">→</button>
+</div>
+<div id="notes" aria-live="polite"></div>
+<div id="tip"></div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const stage = document.getElementById('stage');
+const slides = [...document.querySelectorAll('.slide')];
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const GROUP = { g: { name: 'Gemini e Claude', c: css('--s1') }, o: { name: 'OpenAI', c: css('--s2') }, a: { name: 'Pesos abertos', c: css('--s3') } };
+const pct = v => Math.round(v * 100) + '%';
+const f3 = v => v.toFixed(3).replace('.', ',');
+const usd = v => 'US$ ' + v.toFixed(2).replace('.', ',');
+
+/* ---------- stage scaling and navigation ---------- */
+function fit() {
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  stage.style.transform = `scale(${k}) translate(${-800}px, ${-450}px)`;
+  stage.style.left = innerWidth / 2 + 'px'; stage.style.top = innerHeight / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+let cur = 0, t0 = null, notesOn = false;
+function show(i) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, j) => s.classList.toggle('active', j === cur));
+  $('count').textContent = String(cur + 1).padStart(2, '0') + ' / ' + slides.length;
+  document.querySelector('#prog i').style.width = (100 * (cur + 1) / slides.length) + '%';
+  const n = slides[cur].querySelector('aside.notes');
+  $('notes').innerHTML = n ? n.innerHTML : '';
+  try { if (parseInt(location.hash.slice(1), 10) !== cur + 1) history.replaceState(null, '', '#' + (cur + 1)); } catch (e) {}
+  if (cur > 0 && t0 === null) t0 = Date.now();
+  $('tip').style.display = 'none';
+}
+function toggleNotes() { notesOn = !notesOn; $('notes').classList.toggle('on', notesOn); }
+setInterval(() => {
+  if (t0 === null) return;
+  const s = Math.floor((Date.now() - t0) / 1000);
+  $('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  $('timer').classList.toggle('over', s >= 900);
+}, 500);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { if (e.target.tagName !== 'BUTTON' || e.key !== ' ' && e.key !== 'Enter') { e.preventDefault(); show(cur + 1); } }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+  else if (e.key === 'Home') show(0);
+  else if (e.key === 'End') show(slides.length - 1);
+  else if (e.key === 'n' || e.key === 'N') toggleNotes();
+  else if (e.key === 't' || e.key === 'T') { t0 = Date.now(); }
+  else if (e.key === 'f' || e.key === 'F') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); }
+  else if (/^[1-4]$/.test(e.key) && slides[cur].contains($('var-seg'))) setVariant(+e.key - 1);
+});
+$('btn-prev').onclick = () => show(cur - 1);
+$('btn-next').onclick = () => show(cur + 1);
+$('btn-notes').onclick = toggleNotes;
+let tx = null;
+addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
+addEventListener('touchend', e => { if (tx === null) return; const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 60 && e.target.tagName !== 'INPUT') show(cur + (d < 0 ? 1 : -1)); tx = null; });
+
+/* ---------- small SVG helpers ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function chart(id, w, h) { const host = $(id); host.innerHTML = ''; return S('svg', { viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'xMidYMid meet', role: 'img' }, host); }
+function tip(el, html) {
+  el.addEventListener('mousemove', e => {
+    const t = $('tip'), r = stage.getBoundingClientRect(), k = r.width / 1600;
+    t.innerHTML = html; t.style.display = 'block';
+    let x = (e.clientX - r.left) / k + 16, y = (e.clientY - r.top) / k + 16;
+    if (x > 1240) x -= t.offsetWidth + 32; if (y > 760) y -= t.offsetHeight + 32;
+    t.style.left = x + 'px'; t.style.top = y + 'px';
+  });
+  el.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
+}
+function legend(id, keys) { $(id).innerHTML = keys.map(k => `<span><i style="background:${GROUP[k].c}"></i>${GROUP[k].name}</span>`).join(''); }
+function spread(items, minGap, lo, hi) {  // push label positions apart, keeping order
+  items.sort((a, b) => a.y - b.y);
+  for (let pass = 0; pass < 60; pass++) {
+    let moved = false;
+    for (let i = 1; i < items.length; i++) {
+      const d = items[i].y - items[i - 1].y;
+      if (d < minGap) { const m = (minGap - d) / 2; items[i - 1].y -= m; items[i].y += m; moved = true; }
+    }
+    items.forEach(it => { it.y = Math.max(lo, Math.min(hi, it.y)); });
+    if (!moved) break;
+  }
+  return items;
+}
+const M = DATA.models;
+
+/* ---------- 2: before / after ---------- */
+(function () {
+  const d = DATA.beforeAfter, f = $('ba');
+  const k = Math.min(860 / d.w, 580 / d.h); f.style.width = d.w * k + 'px'; f.style.height = d.h * k + 'px'; f.style.justifySelf = 'center';
+  f.innerHTML = `<img alt="Carta digitalizada" src="${d.img}">`;
+  const svg = S('svg', { viewBox: `0 0 ${d.w} ${d.h}` }, f);
+  d.boxes.forEach(b => S('rect', { x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], fill: css('--bar') }, svg));
+  const h = document.createElement('div'); h.className = 'handle'; f.appendChild(h);
+  $('ba-range').addEventListener('input', e => f.style.setProperty('--p', e.target.value + '%'));
+})();
+
+/* ---------- 4: review funnel ---------- */
+(function () {
+  const r = DATA.review, rows = [
+    [r.identified_unique, 'registros únicos no arXiv'],
+    [r.screened_stage2, 'triados por título e resumo'],
+    [r.included.total, `incluídos: ${r.included.C1} com VLM redigindo imagem, ${r.included.C2} benchmarks de privacidade de VLMs, ${r.included.C3} baselines sem VLM`]];
+  $('funnel').innerHTML = rows.map(([n, l]) => `<div class="f"><div class="w num" style="width:${Math.max(110, 560 * Math.sqrt(n / r.identified_unique))}px">${n}</div><div class="l">${l}</div></div>`).join('');
+})();
+
+/* ---------- 5: variants ---------- */
+function setVariant(i) {
+  const v = DATA.variants[i], f = $('var-frame');
+  [...$('var-seg').children].forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+  const k = Math.min(900 / v.w, 560 / v.h); f.style.width = v.w * k + 'px'; f.style.height = v.h * k + 'px'; f.style.justifySelf = 'center';
+  f.innerHTML = `<img alt="${v.label}" src="${v.img}">`;
+}
+DATA.variants.forEach((v, i) => {
+  const b = document.createElement('button'); b.innerHTML = `${i + 1} · ${v.label}<small>${v.desc}</small>`; b.onclick = () => setVariant(i); $('var-seg').appendChild(b);
+});
+setVariant(0);
+
+/* ---------- 7: models and tiles ---------- */
+$('groups').innerHTML = ['g', 'o', 'a'].map(k => `<div class="card"><h3>${GROUP[k].name}</h3>${M.filter(m => m.group === k).map(m => `<div class="m"><span class="dot" style="background:${GROUP[k].c}"></span>${m.name}</div>`).join('')}${k === 'a' ? '<div class="m" style="color:var(--ink-2)"><span class="dot" style="background:transparent;border:2px solid ' + GROUP.a.c + '"></span>Qwen3-VL 8B local (4 bits)</div>' : ''}</div>`).join('');
+$('tiles').innerHTML = [['30 mil', 'chamadas a modelos'], ['US$ 36', 'pagos; OpenAI na cota gratuita'], ['200 + 320', 'páginas sintéticas e externas'], ['4', 'variantes de imagem por página']]
+  .map(([v, k]) => `<div class="card tile"><div class="v num">${v}</div><div class="k">${k}</div></div>`).join('');
+
+/* ---------- 8: F1 by form (line chart) ---------- */
+(function () {
+  const W = 900, H = 600, L = 64, R = 190, T = 40, B = 56, cats = ['Texto', 'Página limpa', 'Scan leve', 'Foto', 'Scan ruim'];
+  const svg = chart('c-forms', W, H), x = i => L + i * (W - L - R) / 4, y = v => T + (1 - v) / 0.55 * (H - T - B);
+  for (let v = 0.5; v <= 1.0001; v += 0.1) { S('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid' }, svg); S('text', { x: L - 12, y: y(v) + 5, 'text-anchor': 'end', class: 'axis' }, svg, v.toFixed(1).replace('.', ',')); }
+  cats.forEach((c, i) => S('text', { x: x(i), y: H - 18, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': i === 4 ? 700 : 500 }, svg, c));
+  S('text', { x: L - 12, y: T - 14, 'text-anchor': 'end', class: 'axis' }, svg, 'F1');
+  const labels = spread(M.map(m => ({ m, y: y(m.f1[4]) })), 21, T + 8, H - B - 4), groups = [];
+  M.forEach(m => {
+    const g = S('g', { class: 'hit' }, svg), c = GROUP[m.group].c;
+    S('polyline', { points: m.f1.map((v, i) => x(i) + ',' + y(v)).join(' '), fill: 'none', stroke: c, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, g);
+    m.f1.forEach((v, i) => S('circle', { cx: x(i), cy: y(v), r: 5, fill: c, stroke: css('--paper'), 'stroke-width': 2 }, g));
+    const lab = labels.find(l => l.m === m);
+    S('line', { x1: x(4) + 8, y1: y(m.f1[4]), x2: x(4) + 22, y2: lab.y, stroke: css('--ink-3'), 'stroke-width': 1 }, g);
+    S('text', { x: x(4) + 27, y: lab.y + 5, 'font-size': 15.5, 'font-weight': 600, fill: css('--ink') }, g, m.name);
+    S('polyline', { points: m.f1.map((v, i) => x(i) + ',' + y(v)).join(' '), fill: 'none', stroke: 'transparent', 'stroke-width': 18 }, g);
+    tip(g, `<b>${m.name}</b><br>` + cats.map((c2, i) => `${c2}: <span class="num">${f3(m.f1[i])}</span>`).join('<br>'));
+    g.addEventListener('mouseenter', () => groups.forEach(o => o.style.opacity = o === g ? 1 : .15));
+    g.addEventListener('mouseleave', () => groups.forEach(o => o.style.opacity = 1));
+    groups.push(g);
+  });
+  legend('lg-forms', ['g', 'o', 'a']);
+})();
+
+/* ---------- horizontal bar rows (9, 10) ---------- */
+function rows(id, order, draw, W = 900, H = 600, L = 196, R = 60, T = 34) {
+  const svg = chart(id, W, H), rowH = (H - T - 8) / order.length, x = v => L + v * (W - L - R);
+  [0, .25, .5, .75, 1].forEach(v => { S('line', { x1: x(v), x2: x(v), y1: T - 6, y2: H - 6, class: 'grid' }, svg); S('text', { x: x(v), y: T - 14, 'text-anchor': 'middle', class: 'axis' }, svg, pct(v)); });
+  order.forEach((m, i) => {
+    const cy = T + i * rowH + rowH / 2, g = S('g', { class: 'hit' }, svg);
+    S('rect', { x: 0, y: cy - rowH / 2, width: W, height: rowH, fill: 'transparent' }, g);
+    S('circle', { cx: 8, cy, r: 5, fill: GROUP[m.group].c }, g);
+    S('text', { x: 22, y: cy + 6, 'font-size': 17, 'font-weight': 600, fill: css('--ink') }, g, m.name);
+    draw(svg, g, m, cy, rowH, x);
+  });
+}
+const bar = (g, x0, y, w, h, fill) => S('path', { d: `M${x0},${y} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${h - 8} a4,4 0 0 1 -4,4 h${-Math.max(0, w - 4)} z`, fill }, g);
+
+(function () {  // 9
+  const order = [...M].sort((a, b) => b.full.hybrid - a.full.hybrid);
+  rows('c-detect', order, (svg, g, m, cy, rowH, x) => {
+    const v = m.full.hybrid, h = Math.min(22, rowH - 16);
+    bar(g, x(0), cy - h / 2, x(v) - x(0), h, css('--s1'));
+    S('line', { x1: x(m.full.hybrid_ci[0]), x2: x(m.full.hybrid_ci[1]), y1: cy + h / 2 + 4, y2: cy + h / 2 + 4, stroke: css('--ink'), 'stroke-width': 1.5, opacity: .6 }, g);
+    S('text', { x: x(v) - 8, y: cy + 6, 'text-anchor': 'end', 'font-size': 15, class: 'v', style: 'fill:#fff' }, g, pct(v));
+    S('circle', { cx: x(m.f1[1]), cy, r: 7, fill: css('--paper'), stroke: css('--ink'), 'stroke-width': 3 }, g);
+    tip(g, `<b>${m.name}</b> · ${m.n} páginas<br>Totalmente redigidas: <span class="num">${pct(v)}</span> (IC 95% ${pct(m.full.hybrid_ci[0])}–${pct(m.full.hybrid_ci[1])})<br>F1 de detecção: <span class="num">${f3(m.f1[1])}</span>`);
+  });
+})();
+(function () {  // 10
+  const order = [...M].sort((a, b) => b.full.hybrid - a.full.hybrid);
+  rows('c-boxes', order, (svg, g, m, cy, rowH, x) => {
+    const h = Math.min(15, (rowH - 12) / 2), a = m.full.native, b = m.full.hybrid;
+    bar(g, x(0), cy - h - 1, Math.max(3, x(a) - x(0)), h, css('--s2'));
+    bar(g, x(0), cy + 1, x(b) - x(0), h, css('--s1'));
+    S('text', { x: x(a) + 8, y: cy - 2, 'font-size': 14, class: 'v' }, g, pct(a));
+    S('text', { x: x(b) + 8, y: cy + h + 1, 'font-size': 14, class: 'v' }, g, pct(b));
+    tip(g, `<b>${m.name}</b><br>Caixas do próprio VLM: <span class="num">${pct(a)}</span><br>VLM lê, OCR localiza: <span class="num">${pct(b)}</span>`);
+  });
+})();
+
+/* ---------- 11: bad scan grouped bars ---------- */
+(function () {
+  const W = 900, H = 600, L = 60, T = 30, B = 62, keys = ['gemini-pro', 'claude-sonnet', 'gemini-flash', 'claude-haiku', 'gpt'];
+  const svg = chart('c-hard', W, H), y = v => T + (1 - v) * (H - T - B), gw = (W - L - 10) / keys.length, bw = 40;
+  [0, .25, .5, .75, 1].forEach(v => { S('line', { x1: L, x2: W, y1: y(v), y2: y(v), class: 'grid' }, svg); S('text', { x: L - 10, y: y(v) + 5, 'text-anchor': 'end', class: 'axis' }, svg, pct(v)); });
+  keys.forEach((k, i) => {
+    const m = M.find(q => q.key === k), x0 = L + i * gw + (gw - 3 * bw - 8) / 2, g = S('g', { class: 'hit' }, svg);
+    S('rect', { x: L + i * gw, y: T, width: gw, height: H - T, fill: 'transparent' }, g);
+    [[m.full.hard_hybrid, css('--s1')], [m.full.hard_ocrllm, css('--s2')], [m.full.hard_oracle, null]].forEach(([v, c], j) => {
+      const bx = x0 + j * (bw + 4), top = y(v), hgt = Math.max(3, y(0) - top);
+      if (c) S('path', { d: `M${bx},${y(0)} v${-Math.max(0, hgt - 4)} a4,4 0 0 1 4,-4 h${bw - 8} a4,4 0 0 1 4,4 v${Math.max(0, hgt - 4)} z`, fill: c }, g);
+      else S('rect', { x: bx + 1.5, y: top, width: bw - 3, height: hgt, rx: 4, fill: 'none', stroke: css('--ink-3'), 'stroke-width': 3, 'stroke-dasharray': '6 5' }, g);
+      S('text', { x: bx + bw / 2, y: top - 8, 'text-anchor': 'middle', 'font-size': 15, class: 'v' }, g, pct(v));
+    });
+    S('text', { x: L + i * gw + gw / 2, y: H - 30, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 600, fill: css('--ink') }, g, m.name);
+    S('text', { x: L + i * gw + gw / 2, y: H - 9, 'text-anchor': 'middle', class: 'axis' }, g, 'F1 ' + f3(m.f1[4]));
+    tip(g, `<b>${m.name}</b> · scan ruim<br>VLM lê, OCR localiza: <span class="num">${pct(m.full.hard_hybrid)}</span><br>OCR → LLM: <span class="num">${pct(m.full.hard_ocrllm)}</span><br>VLM + caixas verdadeiras: <span class="num">${pct(m.full.hard_oracle)}</span>`);
+  });
+})();
+
+/* ---------- 12: baselines and prompt effect ---------- */
+(function () {
+  const b = DATA.baselines, by = k => M.find(m => m.key === k);
+  const items = [['Presidio (Tesseract + spaCy)', b.presidio.full, 'n', `recall ${f3(b.presidio.recall)}, precisão ${f3(b.presidio.precision)}`], ['Regex', b.regex.full, 'n', `recall ${f3(b.regex.recall)}`],
+    ['OCR + GLiNER-PII + regex', b.gliner.full, 'n', `F1 ${f3(b.gliner.f1)}`], ['Qwen3-VL 8B + OCR', by('qwen3vl-8b').full.hybrid, 'a', ''],
+    ['Claude Haiku + OCR', by('claude-haiku').full.hybrid, 'g', ''], ['Gemini 4 Hydrogen + OCR', by('gemini-pro').full.hybrid, 'g', '']];
+  const W = 700, H = 380, L = 270, R = 60, T = 8, svg = chart('c-base', W, H), rowH = (H - T) / items.length, x = v => L + v * (W - L - R);
+  items.forEach(([name, v, grp, extra], i) => {
+    const cy = T + i * rowH + rowH / 2, g = S('g', { class: 'hit' }, svg), c = grp === 'n' ? css('--ink-2') : GROUP[grp].c;
+    S('rect', { x: 0, y: cy - rowH / 2, width: W, height: rowH, fill: 'transparent' }, g);
+    S('text', { x: L - 14, y: cy + 6, 'text-anchor': 'end', 'font-size': 18, 'font-weight': 600, fill: css('--ink') }, g, name);
+    bar(g, x(0), cy - 14, Math.max(4, x(v) - x(0)), 28, c);
+    S('text', { x: x(v) + 10, y: cy + 6, 'font-size': 18, class: 'v' }, g, pct(v));
+    tip(g, `<b>${name}</b><br>Totalmente redigidas: <span class="num">${pct(v)}</span>${extra ? '<br>' + extra : ''}`);
+  });
+})();
+(function () {
+  const keys = ['gpt', 'gemini-pro', 'gpt-terra', 'claude-haiku'], W = 700, H = 300, L = 200, R = 70, T = 30;
+  const svg = chart('c-prompt', W, H), rowH = (H - T) / keys.length, x = v => L + v * (W - L - R);
+  [0, .5, 1].forEach(v => { S('line', { x1: x(v), x2: x(v), y1: T - 6, y2: H, class: 'grid' }, svg); S('text', { x: x(v), y: T - 12, 'text-anchor': 'middle', class: 'axis' }, svg, pct(v)); });
+  keys.forEach((k, i) => {
+    const m = M.find(q => q.key === k), a = m.ext.hyperbots.native_orig, b = m.ext.hyperbots.native, cy = T + i * rowH + rowH / 2, g = S('g', { class: 'hit' }, svg);
+    S('rect', { x: 0, y: cy - rowH / 2, width: W, height: rowH, fill: 'transparent' }, g);
+    S('text', { x: L - 16, y: cy + 6, 'text-anchor': 'end', 'font-size': 18, 'font-weight': 600, fill: css('--ink') }, g, m.name);
+    S('line', { x1: x(a), x2: x(b) - 12, y1: cy, y2: cy, stroke: css('--ink'), 'stroke-width': 3 }, g);
+    S('path', { d: `M${x(b) - 14},${cy - 8} L${x(b) - 2},${cy} L${x(b) - 14},${cy + 8} z`, fill: css('--ink') }, g);
+    S('circle', { cx: x(a), cy, r: 8, fill: css('--paper'), stroke: css('--ink'), 'stroke-width': 3 }, g);
+    S('text', { x: x(a) - 14, y: cy + 6, 'text-anchor': 'end', 'font-size': 16, class: 'v' }, g, pct(a));
+    S('text', { x: x(b) + 8, y: cy + 6, 'font-size': 18, class: 'v' }, g, pct(b));
+    tip(g, `<b>${m.name}</b> · hyperbots<br>“cada valor uma vez”: <span class="num">${pct(a)}</span><br>“uma caixa por ocorrência”: <span class="num">${pct(b)}</span>`);
+  });
+})();
+
+/* ---------- 13: demo ---------- */
+let demoDoc = 0, demoSys = 0;
+function drawDemo() {
+  const d = DATA.demo[demoDoc], s = d.systems[demoSys], f = $('demo-frame');
+  [...$('demo-docs').children].forEach((b, j) => b.setAttribute('aria-pressed', j === demoDoc));
+  $('demo-sys').innerHTML = '';
+  d.systems.forEach((q, j) => { const b = document.createElement('button'); b.textContent = q.label; b.setAttribute('aria-pressed', j === demoSys); b.onclick = () => { demoSys = j; drawDemo(); }; $('demo-sys').appendChild(b); });
+  const k = Math.min(820 / d.w, 470 / d.h);
+  f.style.width = d.w * k + 'px'; f.style.height = d.h * k + 'px'; f.style.flex = 'none';
+  f.innerHTML = `<img alt="${d.title}" src="${d.img}">`;
+  const svg = S('svg', { viewBox: `0 0 ${d.w} ${d.h}` }, f);
+  s.boxes.forEach(b => S('rect', { x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], fill: css('--bar') }, svg));
+  let total = 0, okN = 0; const leaked = [];
+  d.gold.forEach((e, i) => {
+    const flags = s.covered[i], all = flags.every(Boolean); total++; if (all) okN++; else leaked.push(e.text);
+    e.boxes.forEach((b, j) => S('rect', { x: b[0] - 3, y: b[1] - 3, width: b[2] - b[0] + 6, height: b[3] - b[1] + 6, rx: 3, fill: flags[j] ? 'none' : 'rgba(207,34,46,.22)', stroke: flags[j] ? css('--ok') : css('--bad'), 'stroke-width': 3.5 }, svg));
+  });
+  const v = $('demo-verdict'); v.className = 'verdict ' + (okN === total ? 'ok' : 'bad');
+  v.textContent = okN === total ? `✓ ${okN} de ${total} menções cobertas` : `✕ ${okN} de ${total} cobertas: página reprovada`;
+  $('demo-note').textContent = s.note;
+  $('demo-leaks').innerHTML = leaked.slice(0, 9).map(t => `<span>${t.replace(/</g, '&lt;')}</span>`).join('') + (leaked.length > 9 ? `<span>+${leaked.length - 9}</span>` : '');
+}
+DATA.demo.forEach((d, i) => { const b = document.createElement('button'); b.textContent = d.title; b.onclick = () => { demoDoc = i; demoSys = 0; drawDemo(); }; $('demo-docs').appendChild(b); });
+drawDemo();
+
+/* ---------- 14: cost scatter ---------- */
+(function () {
+  const W = 900, H = 600, L = 70, R = 30, T = 40, B = 62, svg = chart('c-cost', W, H);
+  const x = v => L + (Math.log10(v) + 1.1) / 2.0 * (W - L - R), y = v => T + (1 - (v - .4) / .6) * (H - T - B);
+  [.4, .6, .8, 1].forEach(v => { S('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid' }, svg); S('text', { x: L - 10, y: y(v) + 5, 'text-anchor': 'end', class: 'axis' }, svg, pct(v)); });
+  [.1, .3, 1, 3, 8].forEach(v => { S('line', { x1: x(v), x2: x(v), y1: T, y2: H - B, class: 'grid' }, svg); S('text', { x: x(v), y: H - B + 24, 'text-anchor': 'middle', class: 'axis' }, svg, 'US$ ' + String(v).replace('.', ',')); });
+  S('text', { x: (L + W - R) / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': 16 }, svg, 'custo por 1.000 páginas (OCR → LLM)');
+  S('text', { x: L - 10, y: T - 16, 'text-anchor': 'start', class: 'axis' }, svg, 'páginas completas');
+  const placed = [];
+  const free = r => placed.every(p => r[0] > p[2] || r[2] < p[0] || r[1] > p[3] || r[3] < p[1]);
+  const pts = M.map(m => ({ m, px: x(m.cost.ocrllm), py: y(m.full.ocrllm_scan) }));
+  pts.forEach(p => placed.push([p.px - 10, p.py - 10, p.px + 10, p.py + 10]));
+  pts.sort((a, b) => a.py - b.py).forEach(p => {
+    const g = S('g', { class: 'hit' }, svg), w = p.m.name.length * 8.6, c = GROUP[p.m.group].c;
+    S('circle', { cx: p.px, cy: p.py, r: 9, fill: c, stroke: css('--paper'), 'stroke-width': 2 }, g);
+    const cand = [[p.px + 14, p.py + 5, 'start'], [p.px - 14, p.py + 5, 'end'], [p.px, p.py - 16, 'middle'], [p.px, p.py + 28, 'middle']];
+    for (const [tx2, ty, anchor] of cand) {
+      const x0 = anchor === 'start' ? tx2 : anchor === 'end' ? tx2 - w : tx2 - w / 2, r = [x0, ty - 15, x0 + w, ty + 4];
+      if (r[0] > L && r[2] < W - 4 && free(r)) { placed.push(r); S('text', { x: tx2, y: ty, 'text-anchor': anchor, 'font-size': 15.5, 'font-weight': 600, fill: css('--ink') }, g, p.m.name); break; }
+    }
+    S('circle', { cx: p.px, cy: p.py, r: 20, fill: 'transparent' }, g);
+    tip(g, `<b>${p.m.name}</b><br>OCR → LLM, scan leve: <span class="num">${pct(p.m.full.ocrllm_scan)}</span> completas<br>${usd(p.m.cost.ocrllm)} por 1.000 páginas<br>Lendo a imagem: ${usd(p.m.cost.vlm)}`);
+  });
+  legend('lg-cost', ['g', 'o', 'a']);
+})();
+
+// #13 opens slide 13; #13.2.3 also picks document 2 and system 3 of the demo; #5.3 picks variant 3
+const [start, a, b] = location.hash.slice(1).split('.').map(v => parseInt(v, 10));
+if (start === 5 && a) setVariant(Math.min(a, DATA.variants.length) - 1);
+if (start === 13 && a) { demoDoc = Math.min(a, DATA.demo.length) - 1; demoSys = Math.min(b || 1, DATA.demo[demoDoc].systems.length) - 1; drawDemo(); }
+show(isNaN(start) ? 0 : start - 1);
+</script>
+</body>
+</html>

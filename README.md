@@ -4,6 +4,8 @@ Trabalho final — Visão Computacional (PPGTI3007), 2026.2 — categoria 9 (Uso
 
 > **Estado atual:** revisão da literatura feita; estudo principal em documentos sintéticos pareados (12 modelos, 4 variantes de imagem), três conjuntos externos, baselines sem LLM (regex, GLiNER-PII, Presidio) e um modelo rodando localmente. O foco da análise é **inglês**; português entra como verificação curta. O que falta está em [3.8](#38-limitações).
 
+**Apresentação (15 min):** [docs/apresentacao.html](docs/apresentacao.html) — um único arquivo, funciona sem internet; baixe e abra no navegador. Setas ou espaço avançam, `N` mostra as notas do apresentador, `T` zera o cronômetro, `F` entra em tela cheia. O slide 13 é a demonstração interativa, com saídas reais dos modelos.
+
 ## 1. Introdução
 
 Documentos com dados pessoais (PII) raramente chegam como texto limpo: chegam como fotos de formulários, PDFs digitalizados, capturas de tela de conversas. Antes de compartilhar, arquivar ou enviar esse material a um serviço de IA, é preciso **anonimizá-lo** — localizar cada dado pessoal e cobri-lo. A LGPD (Lei 13.709/2018) torna isso uma obrigação prática para qualquer organização brasileira.
@@ -431,6 +433,12 @@ Ver a redação de alguns documentos (imagem redigida e sobreposição de audito
 python -m piibench.redact outputs/preds/synth_en__scan__vlm__claude-haiku.jsonl --n 5
 ```
 
+Figuras do README e apresentação:
+
+```bash
+python scripts/make_figures.py && python scripts/make_slides.py
+```
+
 Testes sem dependências externas: `python3 tests/test_core.py`.
 
 Revisão da literatura (reprodutível, só biblioteca padrão): `python3 review/harvest_arxiv.py && python3 review/screen.py`.
@@ -438,7 +446,7 @@ Revisão da literatura (reprodutível, só biblioteca padrão): `python3 review/
 ## 5. Estrutura
 
 ```
-docs/figures/    figuras deste README (scripts/make_figures.py)
+docs/            apresentação em HTML (scripts/make_slides.py) e figuras deste README (scripts/make_figures.py)
 piibench/        código do benchmark (taxonomia, métricas, pipelines, baselines, cliente, gerador sintético, loaders)
 configs/         registro de modelos (API e locais)
 scripts/         estudos com teto de gasto, OCR em lote, tabelas de resumo, figuras
