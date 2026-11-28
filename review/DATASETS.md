@@ -1,6 +1,6 @@
 # Conjuntos de dados
 
-Levantamento de 2026-11-27 em Hugging Face, Kaggle, GitHub, Zenodo, TCIA e páginas de projeto. Cada item abaixo teve a página aberta (existência, tamanho, licença, formato); valores marcados com † vêm do artigo, não da página. **Nada foi baixado ainda.**
+Levantamento de dados no Hugging Face, Kaggle, GitHub, Zenodo, TCIA e páginas de projeto. Cada item abaixo teve a página aberta (existência, tamanho, licença, formato); valores marcados com † vêm do artigo, não da página. **Nada foi baixado ainda.**
 
 **Resumo.** Toda modalidade tem ao menos um conjunto baixável hoje sem aprovação, mas só três trazem caixas de PII *tipadas* prontas: `hyperbots-inc/synthetic-pii-redaction` (documentos), `WebPII/webpii` (capturas de tela) e MIDV-2020 (documentos de identidade). A âncora brasileira é o BID (RG/CPF/CNH), com caixas por linha e transcrição, mas sem tipo de campo. PDFs digitalizados e capturas de conversa/e-mail com caixas **não existem publicamente** — por isso o conjunto sintético pareado deste trabalho.
 
