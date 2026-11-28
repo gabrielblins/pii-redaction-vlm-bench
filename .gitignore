@@ -1,0 +1,19 @@
+.env
+.venv/
+__pycache__/
+*.egg-info/
+data/raw/
+data/processed/
+outputs/cache/
+outputs/ocr/
+outputs/preds/
+*:Zone.Identifier
+outputs/ocr_v1_linesplit
+outputs/pilot
+outputs/logs
+outputs/redacted
+outputs/results_v1_linesplit_ocr.csv
+outputs/results.md
+.pytest_cache/
+# course handout: not ours to redistribute
+Descricao_do_Trabalho_VC_2026_2.pdf

@@ -1,0 +1,17 @@
+{
+  "identified_unique": 541,
+  "excluded_stage1": 405,
+  "screened_stage2": 136,
+  "excluded_stage2": {
+    "E1": 33,
+    "E2": 10,
+    "E3": 7,
+    "E4": 26
+  },
+  "included": {
+    "C1": 16,
+    "C2": 29,
+    "C3": 15,
+    "total": 60
+  }
+}

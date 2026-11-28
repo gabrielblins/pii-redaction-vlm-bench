@@ -1,0 +1,25 @@
+[project]
+name = "piibench"
+version = "0.1.0"
+description = "Benchmark of vision-language models on PII detection and redaction across text, images and scanned PDFs"
+requires-python = ">=3.11"
+dependencies = [
+    "requests",
+    "pillow",
+    "numpy",
+    "faker",
+]
+
+[project.optional-dependencies]
+ocr = ["rapidocr", "onnxruntime"]          # OCR grounding + OCR pipelines
+data = ["datasets", "pyarrow", "huggingface_hub", "gdown", "kaggle", "pymupdf"]   # external datasets, PDF rasterisation
+baselines = ["gliner", "presidio-analyzer", "presidio-image-redactor"]   # + Tesseract binary and spaCy models
+report = ["pandas", "matplotlib"]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["piibench*"]

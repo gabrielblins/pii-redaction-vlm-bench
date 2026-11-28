@@ -1,0 +1,62 @@
+[
+  {
+    "query_id": "Q1_vlm_x_pii",
+    "source": "arXiv API",
+    "query": "(abs:\"PII\" OR abs:\"personally identifiable\" OR abs:\"personal information\" OR abs:\"sensitive information\" OR abs:\"de-identification\" OR abs:deidentification OR abs:anonymization OR abs:redaction OR abs:\"privacy-sensitive\") AND (abs:\"vision-language\" OR abs:\"vision language model\" OR abs:VLM OR abs:VLMs OR abs:MLLM OR abs:MLLMs OR abs:\"multimodal large language\" OR abs:\"multimodal LLM\" OR abs:\"large multimodal model\")",
+    "date_range": [
+      "202201010000",
+      "202612312359"
+    ],
+    "total_hits": 263,
+    "retrieved": 263,
+    "run_at": "2026-11-27T21:14:08"
+  },
+  {
+    "query_id": "Q2_vlm_privacy_title",
+    "source": "arXiv API",
+    "query": "(ti:privacy OR ti:private OR ti:PII) AND (abs:\"vision-language\" OR abs:\"vision language model\" OR abs:VLM OR abs:VLMs OR abs:MLLM OR abs:MLLMs OR abs:\"multimodal large language\" OR abs:\"multimodal LLM\" OR abs:\"large multimodal model\") AND (abs:image OR abs:images OR abs:screenshot OR abs:screenshots OR abs:\"scanned\" OR abs:\"document image\" OR abs:OCR OR abs:visual)",
+    "date_range": [
+      "202201010000",
+      "202612312359"
+    ],
+    "total_hits": 80,
+    "retrieved": 80,
+    "run_at": "2026-11-27T21:14:12"
+  },
+  {
+    "query_id": "Q3_doc_pii",
+    "source": "arXiv API",
+    "query": "(abs:\"PII\" OR abs:\"personally identifiable\" OR abs:\"personal information\" OR abs:\"sensitive information\" OR abs:\"de-identification\" OR abs:deidentification OR abs:anonymization OR abs:redaction OR abs:\"privacy-sensitive\") AND (abs:\"document image\" OR abs:\"scanned document\" OR abs:\"scanned documents\" OR abs:OCR OR abs:\"identity document\" OR abs:\"ID card\" OR abs:\"document understanding\" OR abs:DICOM)",
+    "date_range": [
+      "202201010000",
+      "202612312359"
+    ],
+    "total_hits": 64,
+    "retrieved": 64,
+    "run_at": "2026-11-27T21:14:15"
+  },
+  {
+    "query_id": "Q4_llm_text_pii",
+    "source": "arXiv API",
+    "query": "(ti:\"PII\" OR ti:\"personally identifiable\" OR ti:\"personal information\" OR ti:\"sensitive information\" OR ti:\"de-identification\" OR ti:deidentification OR ti:anonymization OR ti:redaction OR ti:\"privacy-sensitive\") AND (abs:\"large language model\" OR abs:\"large language models\" OR abs:LLM OR abs:LLMs)",
+    "date_range": [
+      "202201010000",
+      "202612312359"
+    ],
+    "total_hits": 153,
+    "retrieved": 153,
+    "run_at": "2026-11-27T21:14:23"
+  },
+  {
+    "query_id": "Q5_screenshot_privacy",
+    "source": "arXiv API",
+    "query": "(abs:screenshot OR abs:screenshots OR abs:GUI) AND (abs:privacy OR abs:PII) AND ((abs:\"vision-language\" OR abs:\"vision language model\" OR abs:VLM OR abs:VLMs OR abs:MLLM OR abs:MLLMs OR abs:\"multimodal large language\" OR abs:\"multimodal LLM\" OR abs:\"large multimodal model\") OR (abs:\"large language model\" OR abs:\"large language models\" OR abs:LLM OR abs:LLMs))",
+    "date_range": [
+      "202201010000",
+      "202612312359"
+    ],
+    "total_hits": 41,
+    "retrieved": 41,
+    "run_at": "2026-11-27T21:14:27"
+  }
+]
